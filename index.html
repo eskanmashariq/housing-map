@@ -2,7 +2,7 @@
 <html lang="ar">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>خريطة الإسكان</title>
 
   <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
@@ -20,197 +20,133 @@
       width: 100%;
     }
 
+    .popup-title {
+      font-weight: bold;
+      margin-bottom: 6px;
+    }
+
     .leaflet-popup-content {
       direction: rtl;
       text-align: right;
-      min-width: 260px;
     }
 
-    .popup-title {
-      font-weight: bold;
-      font-size: 15px;
-      margin-bottom: 8px;
-    }
-
-    .popup-line {
-      margin-bottom: 4px;
-      line-height: 1.4;
-    }
-
-    .search-box {
+    .legend {
       position: absolute;
-      top: 12px;
-      right: 12px;
-      z-index: 1000;
+      bottom: 20px;
+      left: 20px;
       background: white;
       padding: 10px;
       border-radius: 10px;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.15);
-      width: 300px;
-      direction: rtl;
-    }
-
-    .search-box input {
-      width: 100%;
-      box-sizing: border-box;
-      padding: 8px;
-      margin-bottom: 8px;
-      border: 1px solid #ccc;
-      border-radius: 6px;
-      font-size: 14px;
-    }
-
-    .search-box button {
-      width: 48%;
-      padding: 8px;
-      border: none;
-      border-radius: 6px;
-      cursor: pointer;
-      font-size: 14px;
-    }
-
-    .btn-row {
-      display: flex;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    .search-info {
-      margin-top: 8px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.2);
       font-size: 13px;
-      color: #444;
+      max-height: 200px;
+      overflow: auto;
+    }
+
+    .legend div {
+      margin-bottom: 4px;
+    }
+
+    .color-box {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      margin-left: 6px;
+      border-radius: 3px;
     }
   </style>
 </head>
+
 <body>
-  <div class="search-box">
-    <input id="searchInput" type="text" placeholder="ابحث برقم التصريح أو رقم المركز" />
-    <div class="btn-row">
-      <button onclick="applySearch()">بحث</button>
-      <button onclick="resetSearch()">إعادة الكل</button>
-    </div>
-    <div id="searchInfo" class="search-info"></div>
-  </div>
 
-  <div id="map"></div>
+<div id="map"></div>
+<div class="legend" id="legend"></div>
 
-  <script>
-    const map = L.map('map').setView([21.42, 39.82], 12);
+<script>
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors'
-    }).addTo(map);
+const map = L.map('map').setView([21.42, 39.82], 12);
 
-    const allMarkers = [];
-    let allRows = [];
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap'
+}).addTo(map);
 
-    function buildPopup(row) {
-      return `
-        <div class="popup-title">${row.tradeName || row.accommodationName || "بدون اسم"}</div>
-        <div class="popup-line"><b>رقم التصريح:</b> ${row.license || ""}</div>
-        <div class="popup-line"><b>اسم السكن:</b> ${row.accommodationName || ""}</div>
-        <div class="popup-line"><b>المدينة:</b> ${row.city || ""}</div>
-        <div class="popup-line"><b>الحي:</b> ${row.district || ""}</div>
-        <div class="popup-line"><b>التصنيف:</b> ${row.classification || ""}</div>
-        <div class="popup-line"><b>نوع المنشأة:</b> ${row.facilityType || ""}</div>
-        <div class="popup-line"><b>إجمالي الحجاج:</b> ${row.pilgrims || ""}</div>
-        <div class="popup-line"><b>التواصل:</b> ${row.phone || ""}</div>
-        <div class="popup-line"><b>رقم السجل التجاري:</b> ${row.crNumber || ""}</div>
-        <div class="popup-line"><b>رقم مركز الخدمة:</b> ${row.serviceCenter || ""}</div>
-        <div class="popup-line"><b>الجاهزية:</b> ${row.readiness || ""}</div>
-        ${
-          row.mapUrl
-            ? `<div class="popup-line"><a href="${row.mapUrl}" target="_blank">فتح الموقع</a></div>`
-            : ""
-        }
-      `;
-    }
+const districtColors = {};
 
-    function addMarkerForRow(row) {
-      if (!row.coordinates) return null;
+function getColor(district) {
+  if (!district) return "#999";
 
-      const parts = String(row.coordinates).split(",");
-      if (parts.length < 2) return null;
+  if (!districtColors[district]) {
+    const colors = [
+      "#e74c3c","#3498db","#2ecc71","#f1c40f",
+      "#9b59b6","#e67e22","#1abc9c","#34495e",
+      "#ff69b4","#00bcd4"
+    ];
+    districtColors[district] = colors[Object.keys(districtColors).length % colors.length];
+  }
 
-      const lat = parseFloat(parts[0].trim());
-      const lng = parseFloat(parts[1].trim());
+  return districtColors[district];
+}
 
-      if (isNaN(lat) || isNaN(lng)) return null;
+function updateLegend() {
+  const legend = document.getElementById("legend");
+  legend.innerHTML = "<b>الأحياء</b><br>";
 
-      const marker = L.marker([lat, lng]).addTo(map);
-      marker.bindPopup(buildPopup(row));
-      marker._rowData = row;
-      allMarkers.push(marker);
-      return marker;
-    }
+  for (const d in districtColors) {
+    legend.innerHTML += `
+      <div>
+        <span class="color-box" style="background:${districtColors[d]}"></span>
+        ${d}
+      </div>
+    `;
+  }
+}
 
-    function clearMarkers() {
-      allMarkers.forEach(marker => map.removeLayer(marker));
-      allMarkers.length = 0;
-    }
+fetch("https://script.google.com/macros/s/AKfycbxhBj7TBzxsaWLcp6InJNanGeEkUoZHYtoT6cg23kuykGgNDiQdS2Xy9pu10DPci3JO/exec")
+  .then(res => res.json())
+  .then(data => {
 
-    function renderMarkers(rows) {
-      clearMarkers();
+    const bounds = [];
 
-      const bounds = [];
+    data.forEach(row => {
 
-      rows.forEach(row => {
-        const marker = addMarkerForRow(row);
-        if (marker) {
-          bounds.push(marker.getLatLng());
-        }
-      });
+      if (!row.coordinates) return;
 
-      if (bounds.length > 0) {
-        map.fitBounds(bounds, { padding: [30, 30] });
-      }
+      const parts = row.coordinates.split(",");
+      if (parts.length < 2) return;
 
-      document.getElementById("searchInfo").textContent = `عدد النتائج: ${rows.length}`;
-    }
+      const lat = parseFloat(parts[0]);
+      const lng = parseFloat(parts[1]);
 
-    function applySearch() {
-      const q = document.getElementById("searchInput").value.trim();
+      if (isNaN(lat) || isNaN(lng)) return;
 
-      if (!q) {
-        renderMarkers(allRows);
-        return;
-      }
+      const color = getColor(row.district);
 
-      const filtered = allRows.filter(row => {
-        const license = String(row.license || "").trim();
-        const center = String(row.serviceCenter || "").trim();
-        return license.includes(q) || center.includes(q);
-      });
+      const marker = L.circleMarker([lat, lng], {
+        radius: 6,
+        fillColor: color,
+        color: "#000",
+        weight: 1,
+        fillOpacity: 0.9
+      }).addTo(map);
 
-      renderMarkers(filtered);
-    }
+      marker.bindPopup(`
+        <div class="popup-title">${row.tradeName || "بدون اسم"}</div>
+        رقم التصريح: ${row.license || ""}<br>
+        الحي: ${row.district || ""}<br>
+        الجاهزية: ${row.readiness || ""}
+      `);
 
-    function resetSearch() {
-      document.getElementById("searchInput").value = "";
-      renderMarkers(allRows);
-    }
-
-    document.getElementById("searchInput").addEventListener("keydown", function(e) {
-      if (e.key === "Enter") {
-        applySearch();
-      }
+      bounds.push([lat, lng]);
     });
 
-    fetch("https://script.google.com/macros/s/AKfycbxhBj7TBzxsaWLcp6InJNanGeEkUoZHYtoT6cg23kuykGgNDiQdS2Xy9pu10DPci3JO/exec")
-      .then(response => response.json())
-      .then(data => {
-        if (!Array.isArray(data)) {
-          alert("البيانات غير صحيحة");
-          return;
-        }
+    if (bounds.length) {
+      map.fitBounds(bounds);
+    }
 
-        allRows = data.filter(row => row.coordinates);
-        renderMarkers(allRows);
-      })
-      .catch(error => {
-        console.error(error);
-        alert("تعذر تحميل البيانات من الشيت");
-      });
-  </script>
+    updateLegend();
+  });
+
+</script>
+
 </body>
 </html>
