@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>خريطة الإسكان</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      font-family: Arial, sans-serif;
+    }
+
+    #map {
+      height: 100%;
+      width: 100%;
+    }
+
+    .leaflet-popup-content {
+      direction: rtl;
+      text-align: right;
+      min-width: 260px;
+    }
+
+    .popup-title {
+      font-weight: bold;
+      font-size: 15px;
+      margin-bottom: 8px;
+    }
+
+    .popup-line {
+      margin-bottom: 4px;
+      line-height: 1.4;
+    }
+
+    .search-box {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      z-index: 1000;
+      background: white;
+      padding: 10px;
+      border-radius: 10px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+      width: 300px;
+      direction: rtl;
+    }
+
+    .search-box input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 8px;
+      margin-bottom: 8px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 14px;
+    }
+
+    .search-box button {
+      width: 48%;
+      padding: 8px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+
+    .btn-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .search-info {
+      margin-top: 8px;
+      font-size: 13px;
+      color: #444;
+    }
+  </style>
+</head>
+<body>
+  <div class="search-box">
+    <input id="searchInput" type="text" placeholder="ابحث برقم التصريح أو رقم المركز" />
+    <div class="btn-row">
+      <button onclick="applySearch()">بحث</button>
+      <button onclick="resetSearch()">إعادة الكل</button>
+    </div>
+    <div id="searchInfo" class="search-info"></div>
+  </div>
+
+  <div id="map"></div>
+
+  <script>
+    const map = L.map('map').setView([21.42, 39.82], 12);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    const allMarkers = [];
+    let allRows = [];
+
+    function buildPopup(row) {
+      return `
+        <div class="popup-title">${row.tradeName || row.accommodationName || "بدون اسم"}</div>
+        <div class="popup-line"><b>رقم التصريح:</b> ${row.license || ""}</div>
+        <div class="popup-line"><b>اسم السكن:</b> ${row.accommodationName || ""}</div>
+        <div class="popup-line"><b>المدينة:</b> ${row.city || ""}</div>
+        <div class="popup-line"><b>الحي:</b> ${row.district || ""}</div>
+        <div class="popup-line"><b>التصنيف:</b> ${row.classification || ""}</div>
+        <div class="popup-line"><b>نوع المنشأة:</b> ${row.facilityType || ""}</div>
+        <div class="popup-line"><b>إجمالي الحجاج:</b> ${row.pilgrims || ""}</div>
+        <div class="popup-line"><b>التواصل:</b> ${row.phone || ""}</div>
+        <div class="popup-line"><b>رقم السجل التجاري:</b> ${row.crNumber || ""}</div>
+        <div class="popup-line"><b>رقم مركز الخدمة:</b> ${row.serviceCenter || ""}</div>
+        <div class="popup-line"><b>الجاهزية:</b> ${row.readiness || ""}</div>
+        ${
+          row.mapUrl
+            ? `<div class="popup-line"><a href="${row.mapUrl}" target="_blank">فتح الموقع</a></div>`
+            : ""
+        }
+      `;
+    }
+
+    function addMarkerForRow(row) {
+      if (!row.coordinates) return null;
+
+      const parts = String(row.coordinates).split(",");
+      if (parts.length < 2) return null;
+
+      const lat = parseFloat(parts[0].trim());
+      const lng = parseFloat(parts[1].trim());
+
+      if (isNaN(lat) || isNaN(lng)) return null;
+
+      const marker = L.marker([lat, lng]).addTo(map);
+      marker.bindPopup(buildPopup(row));
+      marker._rowData = row;
+      allMarkers.push(marker);
+      return marker;
+    }
+
+    function clearMarkers() {
+      allMarkers.forEach(marker => map.removeLayer(marker));
+      allMarkers.length = 0;
+    }
+
+    function renderMarkers(rows) {
+      clearMarkers();
+
+      const bounds = [];
+
+      rows.forEach(row => {
+        const marker = addMarkerForRow(row);
+        if (marker) {
+          bounds.push(marker.getLatLng());
+        }
+      });
+
+      if (bounds.length > 0) {
+        map.fitBounds(bounds, { padding: [30, 30] });
+      }
+
+      document.getElementById("searchInfo").textContent = `عدد النتائج: ${rows.length}`;
+    }
+
+    function applySearch() {
+      const q = document.getElementById("searchInput").value.trim();
+
+      if (!q) {
+        renderMarkers(allRows);
+        return;
+      }
+
+      const filtered = allRows.filter(row => {
+        const license = String(row.license || "").trim();
+        const center = String(row.serviceCenter || "").trim();
+        return license.includes(q) || center.includes(q);
+      });
+
+      renderMarkers(filtered);
+    }
+
+    function resetSearch() {
+      document.getElementById("searchInput").value = "";
+      renderMarkers(allRows);
+    }
+
+    document.getElementById("searchInput").addEventListener("keydown", function(e) {
+      if (e.key === "Enter") {
+        applySearch();
+      }
+    });
+
+    fetch("https://script.google.com/macros/s/AKfycbxhBj7TBzxsaWLcp6InJNanGeEkUoZHYtoT6cg23kuykGgNDiQdS2Xy9pu10DPci3JO/exec")
+      .then(response => response.json())
+      .then(data => {
+        if (!Array.isArray(data)) {
+          alert("البيانات غير صحيحة");
+          return;
+        }
+
+        allRows = data.filter(row => row.coordinates);
+        renderMarkers(allRows);
+      })
+      .catch(error => {
+        console.error(error);
+        alert("تعذر تحميل البيانات من الشيت");
+      });
+  </script>
+</body>
+</html>
