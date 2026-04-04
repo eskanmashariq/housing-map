@@ -13,6 +13,7 @@
       height: 100%;
       margin: 0;
       font-family: Arial, sans-serif;
+      background: #f5f5f5;
     }
 
     #map {
@@ -23,51 +24,88 @@
     .leaflet-popup-content {
       direction: rtl;
       text-align: right;
-      min-width: 280px;
-      line-height: 1.6;
+      min-width: 300px;
+      line-height: 1.7;
+      font-size: 14px;
     }
 
     .popup-title {
-      font-weight: bold;
+      font-weight: 700;
       font-size: 16px;
-      margin-bottom: 8px;
+      margin-bottom: 10px;
     }
 
-    .search-box {
+    .popup-section {
+      margin-top: 8px;
+    }
+
+    .popup-divider {
+      margin: 10px 0;
+      border: none;
+      border-top: 1px solid #ddd;
+    }
+
+    .control-box {
       position: absolute;
       top: 12px;
       right: 12px;
       z-index: 1000;
       background: white;
-      padding: 10px;
-      border-radius: 10px;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.15);
-      width: 320px;
+      padding: 12px;
+      border-radius: 12px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.15);
+      width: 340px;
       direction: rtl;
     }
 
-    .search-box input {
+    .control-title {
+      font-weight: 700;
+      margin-bottom: 8px;
+      font-size: 15px;
+    }
+
+    .control-box input,
+    .control-box select {
       width: 100%;
       box-sizing: border-box;
-      padding: 8px;
+      padding: 9px;
       margin-bottom: 8px;
       border: 1px solid #ccc;
-      border-radius: 6px;
+      border-radius: 8px;
       font-size: 14px;
+      background: #fff;
     }
 
-    .search-row {
+    .button-row {
       display: flex;
       gap: 8px;
+      margin-bottom: 8px;
     }
 
-    .search-row button {
+    .button-row button {
       flex: 1;
-      padding: 8px;
+      padding: 9px;
       border: none;
-      border-radius: 6px;
+      border-radius: 8px;
       cursor: pointer;
       font-size: 14px;
+      font-weight: 600;
+    }
+
+    .btn-search {
+      background: #1f6feb;
+      color: white;
+    }
+
+    .btn-reset {
+      background: #e5e7eb;
+      color: #111827;
+    }
+
+    .info-box {
+      font-size: 13px;
+      color: #444;
+      margin-top: 4px;
     }
 
     .legend {
@@ -76,18 +114,25 @@
       left: 20px;
       z-index: 1000;
       background: white;
-      padding: 10px;
-      border-radius: 10px;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+      padding: 10px 12px;
+      border-radius: 12px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.18);
       font-size: 13px;
-      max-height: 220px;
+      max-height: 260px;
       overflow: auto;
       direction: rtl;
       text-align: right;
+      min-width: 180px;
     }
 
-    .legend div {
-      margin-bottom: 4px;
+    .legend-title {
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .legend-item {
+      margin-bottom: 5px;
+      white-space: nowrap;
     }
 
     .color-box {
@@ -96,194 +141,257 @@
       height: 12px;
       margin-left: 6px;
       border-radius: 3px;
+      vertical-align: middle;
     }
 
-    .info-box {
-      margin-top: 8px;
-      font-size: 13px;
-      color: #444;
+    .muted {
+      color: #666;
     }
   </style>
 </head>
 
 <body>
 
-<div class="search-box">
-  <input id="searchInput" type="text" placeholder="ابحث برقم التصريح أو رقم مركز الخدمة">
-  <div class="search-row">
-    <button onclick="applySearch()">بحث</button>
-    <button onclick="resetSearch()">إعادة الكل</button>
+<div class="control-box">
+  <div class="control-title">بحث وفلترة</div>
+
+  <input id="searchInput" type="text" placeholder="ابحث برقم التصريح أو الجنسية أو مركز الضيافة أو رقم المركز أو الشركة">
+
+  <select id="cityFilter">
+    <option value="">كل المدن</option>
+  </select>
+
+  <select id="readinessFilter">
+    <option value="">كل حالات الجاهزية</option>
+    <option value="جاهز">جاهز</option>
+    <option value="غير جاهز">غير جاهز</option>
+  </select>
+
+  <div class="button-row">
+    <button class="btn-search" onclick="applyFilters()">تطبيق</button>
+    <button class="btn-reset" onclick="resetFilters()">إعادة الكل</button>
   </div>
-  <div class="info-box" id="infoBox"></div>
+
+  <div class="info-box" id="infoBox">جاري تحميل البيانات...</div>
 </div>
 
 <div id="map"></div>
-<div class="legend" id="legend"></div>
+
+<div class="legend" id="legend">
+  <div class="legend-title">الأحياء</div>
+  <div class="muted">جاري التحميل...</div>
+</div>
 
 <script>
-const map = L.map('map').setView([21.42, 39.82], 12);
+  const DATA_URL = "https://script.google.com/macros/s/AKfycbxhBj7TBzxsaWLcp6InJNanGeEkUoZHYtoT6cg23kuykGgNDiQdS2Xy9pu10DPci3JO/exec";
 
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  attribution: '&copy; OpenStreetMap'
-}).addTo(map);
+  const map = L.map('map').setView([21.42, 39.82], 12);
 
-const districtColors = {};
-const palette = [
-  "#e74c3c", "#3498db", "#2ecc71", "#f1c40f",
-  "#9b59b6", "#e67e22", "#1abc9c", "#34495e",
-  "#ff69b4", "#00bcd4", "#16a085", "#8e44ad",
-  "#d35400", "#27ae60", "#c0392b", "#2c3e50"
-];
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap'
+  }).addTo(map);
 
-let allRows = [];
-let allMarkers = [];
+  const districtColors = {};
+  const palette = [
+    "#e74c3c", "#3498db", "#2ecc71", "#f1c40f",
+    "#9b59b6", "#e67e22", "#1abc9c", "#34495e",
+    "#ff69b4", "#00bcd4", "#16a085", "#8e44ad",
+    "#d35400", "#27ae60", "#c0392b", "#2c3e50",
+    "#7f8c8d", "#f39c12", "#6c5ce7", "#2d3436"
+  ];
 
-function getColor(district) {
-  if (!district) return "#999";
+  let allRows = [];
+  let allMarkers = [];
 
-  if (!districtColors[district]) {
-    districtColors[district] = palette[Object.keys(districtColors).length % palette.length];
-  }
-
-  return districtColors[district];
-}
-
-function updateLegend() {
-  const legend = document.getElementById("legend");
-  legend.innerHTML = "<b>الأحياء</b><br>";
-
-  Object.keys(districtColors).sort().forEach(d => {
-    legend.innerHTML += `
-      <div>
-        <span class="color-box" style="background:${districtColors[d]}"></span>
-        ${d}
-      </div>
-    `;
-  });
-}
-
-function buildPopup(row) {
-  const title = row.tradeName || row.accommodationName || "بدون اسم";
-
-  return `
-    <div class="popup-title">${title}</div>
-
-    <div><b>اسم السكن:</b> ${row.accommodationName || ""}</div>
-    <div><b>رقم التصريح:</b> ${row.license || ""}</div>
-    <div><b>المدينة:</b> ${row.city || ""}</div>
-    <div><b>الحي:</b> ${row.district || ""}</div>
-    <div><b>التصنيف:</b> ${row.classification || ""}</div>
-    <div><b>نوع المنشأة:</b> ${row.facilityType || ""}</div>
-    <div><b>إجمالي عدد الحجاج:</b> ${row.pilgrims || ""}</div>
-    <div><b>التواصل:</b> ${row.phone || ""}</div>
-    <div><b>رقم السجل التجاري:</b> ${row.crNumber || ""}</div>
-    <div><b>رقم مركز الخدمة:</b> ${row.serviceCenter || ""}</div>
-    <div><b>الجاهزية:</b> ${row.readiness || ""}</div>
-
-    <hr>
-
-    <div><b>الجنسيات:</b> ${row.nationalities || ""}</div>
-    <div><b>الشركات:</b> ${row.companiesAll || ""}</div>
-    <div><b>مراكز الضيافة:</b> ${row.serviceNamesAll || ""}</div>
-    <div><b>أرقام مراكز الخدمة:</b> ${row.serviceCenterNosAll || row.serviceCenter || ""}</div>
-
-    ${
-      row.mapUrl
-        ? `<div><a href="${row.mapUrl}" target="_blank">فتح الموقع</a></div>`
-        : ""
+  function getColor(district) {
+    const key = String(district || "").trim() || "غير معروف";
+    if (!districtColors[key]) {
+      districtColors[key] = palette[Object.keys(districtColors).length % palette.length];
     }
-  `;
-}
-
-function clearMarkers() {
-  allMarkers.forEach(marker => map.removeLayer(marker));
-  allMarkers = [];
-}
-
-function renderMarkers(rows) {
-  clearMarkers();
-
-  const bounds = [];
-
-  rows.forEach(row => {
-    if (!row.coordinates) return;
-
-    const parts = String(row.coordinates).split(",");
-    if (parts.length < 2) return;
-
-    const lat = parseFloat(parts[0].trim());
-    const lng = parseFloat(parts[1].trim());
-
-    if (isNaN(lat) || isNaN(lng)) return;
-
-    const color = getColor(row.district);
-
-    const marker = L.circleMarker([lat, lng], {
-      radius: 6,
-      fillColor: color,
-      color: "#000",
-      weight: 1,
-      opacity: 1,
-      fillOpacity: 0.9
-    }).addTo(map);
-
-    marker.bindPopup(buildPopup(row));
-    allMarkers.push(marker);
-    bounds.push([lat, lng]);
-  });
-
-  if (bounds.length) {
-    map.fitBounds(bounds, { padding: [30, 30] });
+    return districtColors[key];
   }
 
-  updateLegend();
-  document.getElementById("infoBox").textContent = `عدد النتائج: ${rows.length}`;
-}
-
-function applySearch() {
-  const q = document.getElementById("searchInput").value.trim();
-  if (!q) {
-    renderMarkers(allRows);
-    return;
+  function safeText(value) {
+    return value && String(value).trim() ? String(value).trim() : "—";
   }
 
-  const filtered = allRows.filter(row => {
-    const license = String(row.license || "");
-    const serviceCenter = String(row.serviceCenter || "");
-   return (
-  license.includes(q) ||
-  serviceCenter.includes(q) ||
-  String(row.nationality || "").includes(q)
-);
-  });
+  function updateLegend(rows = []) {
+    const legend = document.getElementById("legend");
+    legend.innerHTML = `<div class="legend-title">الأحياء</div>`;
 
-  renderMarkers(filtered);
-}
+    const usedDistricts = [...new Set(
+      rows.map(r => String(r.district || "").trim()).filter(Boolean)
+    )].sort();
 
-function resetSearch() {
-  document.getElementById("searchInput").value = "";
-  renderMarkers(allRows);
-}
-
-document.getElementById("searchInput").addEventListener("keydown", function(e) {
-  if (e.key === "Enter") applySearch();
-});
-
-fetch("https://script.google.com/macros/s/AKfycbxhBj7TBzxsaWLcp6InJNanGeEkUoZHYtoT6cg23kuykGgNDiQdS2Xy9pu10DPci3JO/exec")
-  .then(res => res.json())
-  .then(data => {
-    if (!Array.isArray(data)) {
-      alert("البيانات غير صحيحة");
+    if (!usedDistricts.length) {
+      legend.innerHTML += `<div class="muted">لا توجد أحياء معروضة</div>`;
       return;
     }
 
-    allRows = data.filter(row => row.coordinates);
+    usedDistricts.forEach(d => {
+      const color = getColor(d);
+      legend.innerHTML += `
+        <div class="legend-item">
+          <span class="color-box" style="background:${color}"></span>
+          ${d}
+        </div>
+      `;
+    });
+  }
+
+  function buildPopup(row) {
+    const title = row.tradeName || row.accommodationName || "بدون اسم";
+
+    return `
+      <div class="popup-title">${safeText(title)}</div>
+
+      <div><b>اسم السكن:</b> ${safeText(row.accommodationName)}</div>
+      <div><b>رقم التصريح:</b> ${safeText(row.license)}</div>
+      <div><b>المدينة:</b> ${safeText(row.city)}</div>
+      <div><b>الحي:</b> ${safeText(row.district)}</div>
+      <div><b>التصنيف:</b> ${safeText(row.classification)}</div>
+      <div><b>نوع المنشأة:</b> ${safeText(row.facilityType)}</div>
+      <div><b>إجمالي عدد الحجاج:</b> ${safeText(row.pilgrims)}</div>
+      <div><b>التواصل:</b> ${safeText(row.phone)}</div>
+      <div><b>رقم السجل التجاري:</b> ${safeText(row.crNumber)}</div>
+      <div><b>رقم مركز الخدمة:</b> ${safeText(row.serviceCenter)}</div>
+      <div><b>الجاهزية:</b> ${safeText(row.readiness)}</div>
+
+      <hr class="popup-divider">
+
+      <div><b>الجنسيات:</b> ${safeText(row.nationalities)}</div>
+      <div><b>الشركات:</b> ${safeText(row.companiesAll)}</div>
+      <div><b>مراكز الضيافة:</b> ${safeText(row.serviceNamesAll)}</div>
+      <div><b>أرقام مراكز الخدمة:</b> ${safeText(row.serviceCenterNosAll || row.serviceCenter)}</div>
+
+      ${
+        row.mapUrl
+          ? `<div class="popup-section"><a href="${row.mapUrl}" target="_blank">فتح الموقع</a></div>`
+          : ""
+      }
+    `;
+  }
+
+  function clearMarkers() {
+    allMarkers.forEach(marker => map.removeLayer(marker));
+    allMarkers = [];
+  }
+
+  function renderMarkers(rows) {
+    clearMarkers();
+
+    const bounds = [];
+
+    rows.forEach(row => {
+      if (!row.coordinates) return;
+
+      const parts = String(row.coordinates).split(",");
+      if (parts.length < 2) return;
+
+      const lat = parseFloat(parts[0].trim());
+      const lng = parseFloat(parts[1].trim());
+
+      if (isNaN(lat) || isNaN(lng)) return;
+
+      const color = getColor(row.district);
+
+      const marker = L.circleMarker([lat, lng], {
+        radius: 6,
+        fillColor: color,
+        color: "#000",
+        weight: 1,
+        opacity: 1,
+        fillOpacity: 0.9
+      }).addTo(map);
+
+      marker.bindPopup(buildPopup(row));
+      allMarkers.push(marker);
+      bounds.push([lat, lng]);
+    });
+
+    if (bounds.length) {
+      map.fitBounds(bounds, { padding: [30, 30] });
+    }
+
+    updateLegend(rows);
+    document.getElementById("infoBox").textContent = `عدد النتائج: ${rows.length}`;
+  }
+
+  function populateCityFilter(rows) {
+    const select = document.getElementById("cityFilter");
+    const cities = [...new Set(
+      rows.map(r => String(r.city || "").trim()).filter(Boolean)
+    )].sort();
+
+    select.innerHTML = `<option value="">كل المدن</option>`;
+    cities.forEach(city => {
+      const option = document.createElement("option");
+      option.value = city;
+      option.textContent = city;
+      select.appendChild(option);
+    });
+  }
+
+  function applyFilters() {
+    const q = document.getElementById("searchInput").value.trim();
+    const selectedCity = document.getElementById("cityFilter").value;
+    const selectedReadiness = document.getElementById("readinessFilter").value;
+
+    const filtered = allRows.filter(row => {
+      const license = String(row.license || "");
+      const serviceCenter = String(row.serviceCenter || "");
+      const nationalities = String(row.nationalities || "");
+      const serviceNamesAll = String(row.serviceNamesAll || "");
+      const serviceCenterNosAll = String(row.serviceCenterNosAll || "");
+      const companiesAll = String(row.companiesAll || "");
+      const city = String(row.city || "");
+      const readiness = String(row.readiness || "");
+
+      const matchesSearch = !q || (
+        license.includes(q) ||
+        serviceCenter.includes(q) ||
+        nationalities.includes(q) ||
+        serviceNamesAll.includes(q) ||
+        serviceCenterNosAll.includes(q) ||
+        companiesAll.includes(q)
+      );
+
+      const matchesCity = !selectedCity || city === selectedCity;
+      const matchesReadiness = !selectedReadiness || readiness === selectedReadiness;
+
+      return matchesSearch && matchesCity && matchesReadiness;
+    });
+
+    renderMarkers(filtered);
+  }
+
+  function resetFilters() {
+    document.getElementById("searchInput").value = "";
+    document.getElementById("cityFilter").value = "";
+    document.getElementById("readinessFilter").value = "";
     renderMarkers(allRows);
-  })
-  .catch(err => {
-    console.error(err);
-    alert("تعذر تحميل البيانات من الشيت");
+  }
+
+  document.getElementById("searchInput").addEventListener("keydown", function(e) {
+    if (e.key === "Enter") applyFilters();
   });
+
+  fetch(DATA_URL)
+    .then(res => res.json())
+    .then(data => {
+      if (!Array.isArray(data)) {
+        alert("البيانات غير صحيحة");
+        return;
+      }
+
+      allRows = data.filter(row => row.coordinates);
+      populateCityFilter(allRows);
+      renderMarkers(allRows);
+    })
+    .catch(err => {
+      console.error(err);
+      alert("تعذر تحميل البيانات من الشيت");
+    });
 </script>
 
 </body>
