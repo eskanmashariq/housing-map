@@ -20,27 +20,70 @@
       width: 100%;
     }
 
-    .popup-title {
-      font-weight: bold;
-      margin-bottom: 6px;
-    }
-
     .leaflet-popup-content {
       direction: rtl;
       text-align: right;
+      min-width: 280px;
+      line-height: 1.6;
+    }
+
+    .popup-title {
+      font-weight: bold;
+      font-size: 16px;
+      margin-bottom: 8px;
+    }
+
+    .search-box {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      z-index: 1000;
+      background: white;
+      padding: 10px;
+      border-radius: 10px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+      width: 320px;
+      direction: rtl;
+    }
+
+    .search-box input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 8px;
+      margin-bottom: 8px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 14px;
+    }
+
+    .search-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .search-row button {
+      flex: 1;
+      padding: 8px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
     }
 
     .legend {
       position: absolute;
       bottom: 20px;
       left: 20px;
+      z-index: 1000;
       background: white;
       padding: 10px;
       border-radius: 10px;
       box-shadow: 0 2px 10px rgba(0,0,0,0.2);
       font-size: 13px;
-      max-height: 200px;
+      max-height: 220px;
       overflow: auto;
+      direction: rtl;
+      text-align: right;
     }
 
     .legend div {
@@ -54,16 +97,30 @@
       margin-left: 6px;
       border-radius: 3px;
     }
+
+    .info-box {
+      margin-top: 8px;
+      font-size: 13px;
+      color: #444;
+    }
   </style>
 </head>
 
 <body>
 
+<div class="search-box">
+  <input id="searchInput" type="text" placeholder="ابحث برقم التصريح أو رقم مركز الخدمة">
+  <div class="search-row">
+    <button onclick="applySearch()">بحث</button>
+    <button onclick="resetSearch()">إعادة الكل</button>
+  </div>
+  <div class="info-box" id="infoBox"></div>
+</div>
+
 <div id="map"></div>
 <div class="legend" id="legend"></div>
 
 <script>
-
 const map = L.map('map').setView([21.42, 39.82], 12);
 
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -71,17 +128,21 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
 }).addTo(map);
 
 const districtColors = {};
+const palette = [
+  "#e74c3c", "#3498db", "#2ecc71", "#f1c40f",
+  "#9b59b6", "#e67e22", "#1abc9c", "#34495e",
+  "#ff69b4", "#00bcd4", "#16a085", "#8e44ad",
+  "#d35400", "#27ae60", "#c0392b", "#2c3e50"
+];
+
+let allRows = [];
+let allMarkers = [];
 
 function getColor(district) {
   if (!district) return "#999";
 
   if (!districtColors[district]) {
-    const colors = [
-      "#e74c3c","#3498db","#2ecc71","#f1c40f",
-      "#9b59b6","#e67e22","#1abc9c","#34495e",
-      "#ff69b4","#00bcd4"
-    ];
-    districtColors[district] = colors[Object.keys(districtColors).length % colors.length];
+    districtColors[district] = palette[Object.keys(districtColors).length % palette.length];
   }
 
   return districtColors[district];
@@ -91,61 +152,138 @@ function updateLegend() {
   const legend = document.getElementById("legend");
   legend.innerHTML = "<b>الأحياء</b><br>";
 
-  for (const d in districtColors) {
+  Object.keys(districtColors).sort().forEach(d => {
     legend.innerHTML += `
       <div>
         <span class="color-box" style="background:${districtColors[d]}"></span>
         ${d}
       </div>
     `;
-  }
+  });
 }
+
+function buildPopup(row) {
+  const title = row.tradeName || row.accommodationName || "بدون اسم";
+
+  return `
+    <div class="popup-title">${title}</div>
+
+    <div><b>اسم السكن:</b> ${row.accommodationName || ""}</div>
+    <div><b>رقم التصريح:</b> ${row.license || ""}</div>
+    <div><b>المدينة:</b> ${row.city || ""}</div>
+    <div><b>الحي:</b> ${row.district || ""}</div>
+    <div><b>التصنيف:</b> ${row.classification || ""}</div>
+    <div><b>نوع المنشأة:</b> ${row.facilityType || ""}</div>
+    <div><b>إجمالي عدد الحجاج:</b> ${row.pilgrims || ""}</div>
+    <div><b>التواصل:</b> ${row.phone || ""}</div>
+    <div><b>رقم السجل التجاري:</b> ${row.crNumber || ""}</div>
+    <div><b>رقم مركز الخدمة:</b> ${row.serviceCenter || ""}</div>
+    <div><b>الجاهزية:</b> ${row.readiness || ""}</div>
+
+    <hr>
+
+    <div><b>الجنسيات:</b> ${row.nationalities || ""}</div>
+    <div><b>الشركات:</b> ${row.companiesAll || ""}</div>
+    <div><b>مراكز الضيافة:</b> ${row.serviceNamesAll || ""}</div>
+    <div><b>أرقام مراكز الخدمة:</b> ${row.serviceCenterNosAll || row.serviceCenter || ""}</div>
+
+    ${
+      row.mapUrl
+        ? `<div><a href="${row.mapUrl}" target="_blank">فتح الموقع</a></div>`
+        : ""
+    }
+  `;
+}
+
+function clearMarkers() {
+  allMarkers.forEach(marker => map.removeLayer(marker));
+  allMarkers = [];
+}
+
+function renderMarkers(rows) {
+  clearMarkers();
+
+  const bounds = [];
+
+  rows.forEach(row => {
+    if (!row.coordinates) return;
+
+    const parts = String(row.coordinates).split(",");
+    if (parts.length < 2) return;
+
+    const lat = parseFloat(parts[0].trim());
+    const lng = parseFloat(parts[1].trim());
+
+    if (isNaN(lat) || isNaN(lng)) return;
+
+    const color = getColor(row.district);
+
+    const marker = L.circleMarker([lat, lng], {
+      radius: 6,
+      fillColor: color,
+      color: "#000",
+      weight: 1,
+      opacity: 1,
+      fillOpacity: 0.9
+    }).addTo(map);
+
+    marker.bindPopup(buildPopup(row));
+    allMarkers.push(marker);
+    bounds.push([lat, lng]);
+  });
+
+  if (bounds.length) {
+    map.fitBounds(bounds, { padding: [30, 30] });
+  }
+
+  updateLegend();
+  document.getElementById("infoBox").textContent = `عدد النتائج: ${rows.length}`;
+}
+
+function applySearch() {
+  const q = document.getElementById("searchInput").value.trim();
+  if (!q) {
+    renderMarkers(allRows);
+    return;
+  }
+
+  const filtered = allRows.filter(row => {
+    const license = String(row.license || "");
+    const serviceCenter = String(row.serviceCenter || "");
+   return (
+  license.includes(q) ||
+  serviceCenter.includes(q) ||
+  String(row.nationality || "").includes(q)
+);
+  });
+
+  renderMarkers(filtered);
+}
+
+function resetSearch() {
+  document.getElementById("searchInput").value = "";
+  renderMarkers(allRows);
+}
+
+document.getElementById("searchInput").addEventListener("keydown", function(e) {
+  if (e.key === "Enter") applySearch();
+});
 
 fetch("https://script.google.com/macros/s/AKfycbxhBj7TBzxsaWLcp6InJNanGeEkUoZHYtoT6cg23kuykGgNDiQdS2Xy9pu10DPci3JO/exec")
   .then(res => res.json())
   .then(data => {
-
-    const bounds = [];
-
-    data.forEach(row => {
-
-      if (!row.coordinates) return;
-
-      const parts = row.coordinates.split(",");
-      if (parts.length < 2) return;
-
-      const lat = parseFloat(parts[0]);
-      const lng = parseFloat(parts[1]);
-
-      if (isNaN(lat) || isNaN(lng)) return;
-
-      const color = getColor(row.district);
-
-      const marker = L.circleMarker([lat, lng], {
-        radius: 6,
-        fillColor: color,
-        color: "#000",
-        weight: 1,
-        fillOpacity: 0.9
-      }).addTo(map);
-
-      marker.bindPopup(`
-        <div class="popup-title">${row.tradeName || "بدون اسم"}</div>
-        رقم التصريح: ${row.license || ""}<br>
-        الحي: ${row.district || ""}<br>
-        الجاهزية: ${row.readiness || ""}
-      `);
-
-      bounds.push([lat, lng]);
-    });
-
-    if (bounds.length) {
-      map.fitBounds(bounds);
+    if (!Array.isArray(data)) {
+      alert("البيانات غير صحيحة");
+      return;
     }
 
-    updateLegend();
+    allRows = data.filter(row => row.coordinates);
+    renderMarkers(allRows);
+  })
+  .catch(err => {
+    console.error(err);
+    alert("تعذر تحميل البيانات من الشيت");
   });
-
 </script>
 
 </body>
